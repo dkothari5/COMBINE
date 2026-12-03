@@ -3,22 +3,30 @@ Main menu and feature functions for COMBINE.
 Each function is a skeleton: fill in the TODO.
 """
 
+from sqlalchemy import select
+
 from database import init_db, session
-from models import User, Stat, ExerciseLog, Challenge, Message
+from models import User, Stat, Exercise, ExerciseQuantity, Score, Challenge, Message
 
 
 # 1. Create account (Fletcher)
 def create_account():
-    """Make a new User and save it. Return the User."""
+    # Checks that the username isn't already in the database
     username = input("Username: ")
+    if session.scalar(select(User).where(User.username == username)):
+        print("That username is already taken!")
+        return None
+    # Ensures that the password is at least 5 characters
     password1 = input("Password (At least 5 characters): ")
     while len(password1) < 5:
         password1 = input("Password (At least 5 characters): ")
+    # Ensures that the passwords match
     password2 = input("Retype your password: ")
     if password1 != password2:
-        print("Password's do not match!")
-        return 
+        print("Passwords do not match!")
+        return None
     else: 
+        # Once the user meets all the create account requirements, their account is added to the database
         user = User(username=username, password=password1)
         session.add(user)
         session.commit()
@@ -106,8 +114,10 @@ def main():
     init_db()
     print("Welcome to Combine!")
 
-    
+    # Creates an account for a user
     user = create_account()
+    if user is None:
+        return
     print(f"Account created for {user.username}!")
 
     # TODO: login, then show stats, meta scores, leaderboard rank

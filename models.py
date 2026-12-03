@@ -28,17 +28,34 @@ class Stat(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str]
+    category: Mapped[str]
     value: Mapped[float]
 
 
-class ExerciseLog(Base):
-    """How often a user does an exercise (times per week)."""
-    __tablename__ = "exercise_logs"
+class Exercise(Base):
+    __tablename__ = "exercises"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    exercise: Mapped[str]
-    times_per_week: Mapped[int]
+    name: Mapped[str]
+    category: Mapped[str]
+
+
+class ExerciseQuantity(Base):
+    """How many reps a user does of an exercise."""
+    __tablename__ = "exercise_quantities"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"), primary_key=True)
+    reps: Mapped[int]
+
+
+class Score(Base):
+    """A user's rating in one category."""
+    __tablename__ = "scores"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    category: Mapped[str] = mapped_column(primary_key=True)
+    rating: Mapped[int]
 
 
 class Challenge(Base):
