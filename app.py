@@ -1,1 +1,100 @@
-pass
+"""
+Main menu and feature functions for COMBINE.
+Each function is a skeleton: fill in the TODO.
+"""
+
+from database import init_db, session
+from models import User, Stat, ExerciseLog, Challenge, Message
+
+
+# 1. Create account (Fletcher)
+def create_account(username, password):
+    """Make a new User and save it. Return the User."""
+    pass
+
+
+# 2. Login (Dylan)
+def login(username, password):
+    """Return the User if username/password match, else None."""
+    pass
+
+
+# 3. Enter stats (Fletcher)
+def enter_stat(user, name, value):
+    """Save one Stat (e.g. "bench_press", 225) for the user."""
+    pass
+
+
+# 4. Log exercises (Dylan)
+def log_exercise(user, exercise, times_per_week):
+    """Create or update the user's ExerciseLog for this exercise."""
+    pass
+
+
+# 5. View meta scores (Fletcher)
+def get_meta_scores(user):
+    """Return a dict like {"speed": 80, "strength": 65, ..., "meta": 72} (1-100)."""
+    pass
+
+
+# 6. View leaderboards (Dylan)
+def get_leaderboard(category="meta"):
+    """Return public users sorted by their score in this category."""
+    pass
+
+
+# 8. Public/private accounts (Fletcher)
+def set_public(user, is_public):
+    """Turn leaderboard visibility on or off for the user."""
+    pass
+
+
+# 9. Leaderboard filtering (Dylan)
+def filter_leaderboard(category="meta", min_age=None, max_age=None, sex=None):
+    """Same as get_leaderboard but only users matching age/sex."""
+    pass
+
+
+# 10. Challenge system (Fletcher)
+def create_challenge(challenger, opponent, exercise):
+    """Create a Challenge between two users."""
+    pass
+
+
+def finish_challenge(challenge, winner):
+    """Set the winner and swap/adjust ratings."""
+    pass
+
+
+# 11. DM (Dylan)
+def send_message(sender, receiver, text):
+    """Save a Message from sender to receiver."""
+    pass
+
+
+def get_messages(user):
+    """Return all Messages sent to the user."""
+    pass
+
+
+# 12. View archetype (Fletcher)
+def get_archetype(user):
+    """Return a label like "Speedster" based on the user's best category."""
+    pass
+
+
+# 13. Suggestions (Dylan)
+def get_suggestions(user):
+    """Return a list of tips for the user's weakest categories."""
+    pass
+
+
+# Main menu
+def main():
+    init_db()
+    # TODO: login / create account, then show stats, meta scores, leaderboard rank
+    pass
+
+
+if __name__ == "__main__":
+    main()
