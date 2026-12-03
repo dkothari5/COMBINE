@@ -8,9 +8,21 @@ from models import User, Stat, ExerciseLog, Challenge, Message
 
 
 # 1. Create account (Fletcher)
-def create_account(username, password):
+def create_account():
     """Make a new User and save it. Return the User."""
-    pass
+    username = input("Username: ")
+    password1 = input("Password (At least 5 characters): ")
+    while len(password1) < 5:
+        password1 = input("Password (At least 5 characters): ")
+    password2 = input("Retype your password: ")
+    if password1 != password2:
+        print("Password's do not match!")
+        return 
+    else: 
+        user = User(username=username, password=password1)
+        session.add(user)
+        session.commit()
+        return user
 
 
 # 2. Login (Dylan)
@@ -92,8 +104,13 @@ def get_suggestions(user):
 # Main menu
 def main():
     init_db()
-    # TODO: login / create account, then show stats, meta scores, leaderboard rank
-    pass
+    print("Welcome to Combine!")
+
+    
+    user = create_account()
+    print(f"Account created for {user.username}!")
+
+    # TODO: login, then show stats, meta scores, leaderboard rank
 
 
 if __name__ == "__main__":
