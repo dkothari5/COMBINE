@@ -28,6 +28,7 @@ def create_account():
     else: 
         # Once the user meets all the create account requirements, their account is added to the database
         user = User(username=username, password=password1)
+        # Saves the user to the database
         session.add(user)
         session.commit()
         return user
