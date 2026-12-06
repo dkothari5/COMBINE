@@ -13,7 +13,8 @@ from database import Base
 
 @pytest.fixture
 def engine():
-    """A new, empty database in memory for each test."""
+    # A new, empty database in memory for each test. 
+    # This ensures that the live database isn't touched
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     return engine
@@ -21,16 +22,7 @@ def engine():
 
 @pytest.fixture
 def db_session(engine, monkeypatch):
-    """A session on the test database. app.py uses it too."""
+    #A session on the test database. app.py uses it too
     session = Session(engine)
     monkeypatch.setattr(app, "session", session)
     return session
-
-
-@pytest.fixture
-def fake_input(monkeypatch):
-    """Lets a test choose what input() returns."""
-    def set_answers(*answers):
-        answers = iter(answers)
-        monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
-    return set_answers

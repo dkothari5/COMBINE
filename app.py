@@ -10,30 +10,31 @@ from models import User, Stat, Exercise, ExerciseQuantity, Score, Challenge, Mes
 
 
 # 1. Create account (Fletcher)
-def create_account():
+def create_account(username, password1):
     # Checks that the username isn't already in the database
-    username = input("Username: ")
     if session.scalar(select(User).where(User.username == username)):
         print("That username is already taken!")
         return None
-    # Ensures that the password is at least 5 characters
-    password1 = input("Password (At least 5 characters): ")
-    while len(password1) < 5:
-        password1 = input("Password (At least 5 characters): ")
-    # Ensures that the passwords match
-    password2 = input("Retype your password: ")
-    if password1 != password2:
-        print("Passwords do not match!")
-        return None
-    else: 
-        # Once the user meets all the create account requirements, their account is added to the database
+    else:
         user = User(username=username, password=password1)
         # Saves the user to the database
         session.add(user)
         session.commit()
+        print(f"Account created for {user.username}!")
         return user
 
-
+def create_account_menu():
+    # Gets a username and password
+    username = input("Username: ")
+    password1 = input("Password (At least 5 characters): ")
+    # Checks that the password is longer than 5 and that they match
+    while len(password1) < 5:
+        password1 = input("Password (At least 5 characters): ")
+    password2 = input("Retype your password: ")
+    while (password1 != password2):
+        password2 = input("Retype your password correctly: ")
+    # Returns the user object
+    return create_account(username, password1)
 # 2. Login (Dylan)
 def login(username, password):
     """Return the User if username/password match, else None."""
@@ -115,11 +116,10 @@ def main():
     init_db()
     print("Welcome to Combine!")
 
-    # Creates an account for a user
-    user = create_account()
-    if user is None:
-        return
-    print(f"Account created for {user.username}!")
+    # Prompts the user to create an account and returns the user
+    user = create_account_menu()
+    
+
 
     # TODO: login, then show stats, meta scores, leaderboard rank
 
