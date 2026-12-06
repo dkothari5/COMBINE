@@ -38,8 +38,28 @@ def create_account_menu():
 # 2. Login (Dylan)
 def login(username, password):
     """Return the User if username/password match, else None."""
-    pass
+    user = session.scalar(
+        select(User).where(
+            User.username == username,
+            User.password == password
+        )
+    )
+    return user
+def login_menu():
+    username = input("Username: ")
+    password = input("Password: ")
 
+    user = login(username, password)
+
+    # Prompts the user to try again if login fails
+    while user is None:
+        print("Invalid username and/or password")
+        username = input("Username: ")
+        password = input("Password: ")
+        user = login(username, password)
+
+    print(f"Welcome, {user.username}!")
+    return user
 
 # 3. Enter stats (Fletcher)
 def enter_stat(user, name, value):
@@ -115,9 +135,21 @@ def get_suggestions(user):
 def main():
     init_db()
     print("Welcome to Combine!")
+    # Menu Options
+    print("1. Create Account")
+    print("2. Login")
 
-    # Prompts the user to create an account and returns the user
-    user = create_account_menu()
+    choice = input("Choose an option: ")
+    # Checks for invalid menu choice
+    while choice != "1" and choice != "2":
+        choice = input("Invalid option. Try again: ")
+    
+    if choice == "1":
+        user = create_account_menu()
+        while user is None:
+            user = create_account_menu()
+    else:
+        user = login_menu()
     
 
 
