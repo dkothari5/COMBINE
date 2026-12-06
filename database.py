@@ -8,7 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, Session
 
 # Creates the engine to connect with our database.
 # Set echo=True to see every SQL statement SQLAlchemy runs.
-engine = create_engine("sqlite:///twitter.db", echo=False)
+engine = create_engine("sqlite:///combine.db", echo=False)
 
 # The session we use to talk to the database
 session = Session(engine)

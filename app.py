@@ -3,16 +3,38 @@ Main menu and feature functions for COMBINE.
 Each function is a skeleton: fill in the TODO.
 """
 
+from sqlalchemy import select
+
 from database import init_db, session
-from models import User, Stat, ExerciseLog, Challenge, Message
+from models import User, Stat, Exercise, ExerciseQuantity, Score, Challenge, Message
 
 
 # 1. Create account (Fletcher)
-def create_account(username, password):
-    """Make a new User and save it. Return the User."""
-    pass
+def create_account(username, password1):
+    # Checks that the username isn't already in the database
+    if session.scalar(select(User).where(User.username == username)):
+        print("That username is already taken!")
+        return None
+    else:
+        user = User(username=username, password=password1)
+        # Saves the user to the database
+        session.add(user)
+        session.commit()
+        print(f"Account created for {user.username}!")
+        return user
 
-
+def create_account_menu():
+    # Gets a username and password
+    username = input("Username: ")
+    password1 = input("Password (At least 5 characters): ")
+    # Checks that the password is longer than 5 and that they match
+    while len(password1) < 5:
+        password1 = input("Password (At least 5 characters): ")
+    password2 = input("Retype your password: ")
+    while (password1 != password2):
+        password2 = input("Retype your password correctly: ")
+    # Returns the user object
+    return create_account(username, password1)
 # 2. Login (Dylan)
 def login(username, password):
     """Return the User if username/password match, else None."""
@@ -92,8 +114,14 @@ def get_suggestions(user):
 # Main menu
 def main():
     init_db()
-    # TODO: login / create account, then show stats, meta scores, leaderboard rank
-    pass
+    print("Welcome to Combine!")
+
+    # Prompts the user to create an account and returns the user
+    user = create_account_menu()
+    
+
+
+    # TODO: login, then show stats, meta scores, leaderboard rank
 
 
 if __name__ == "__main__":
