@@ -56,7 +56,7 @@ def test_login_incorrect_username(db_session):
 def test_login_both_incorrect(db_session):
     db_session.add(User(username="alice", password="secret"))
     db_session.commit()
-
+    # Checks that a incorrect username and password is rejected
     assert login("bob", "wrongpassword") is None
 
 
