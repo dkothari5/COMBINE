@@ -45,6 +45,7 @@ def login(username, password):
         )
     )
     return user
+# Allows user to login to their account using the menu
 def login_menu():
     username = input("Username: ")
     password = input("Password: ")
