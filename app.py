@@ -155,7 +155,7 @@ def enter_stats_menu(user):
         enter_stat(user, name, value)
     print("\nYour stats have been saved!")
 
-
+# This is a getter for when a user wants to see their stats 
 def get_stats(user):
     """Return a dict of the user's stats, e.g. {"bench_press": 225.0, ...}."""
     stats = session.scalars(select(Stat).where(Stat.user_id == user.id)).all()
@@ -164,6 +164,7 @@ def get_stats(user):
 
 def format_stat_value(value, unit, kind):
     """Turn a saved value into readable text, e.g. 390 -> "6:30", 225.0 -> "225 lbs"."""
+    # The two different kinds of units are minutes with format :, and units with whole number format
     if kind == "minutes":
         minutes, seconds = divmod(int(value), 60)
         return f"{minutes}:{seconds:02d}"
