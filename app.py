@@ -63,9 +63,130 @@ def login_menu():
     return user
 
 # 3. Enter stats (Fletcher)
+# Every stat a user enters when they create an account.
+# Each entry is (name, label, category, unit, kind).
+# kind is "decimal" (e.g. 4.55), "whole" (a count, e.g. 12) or "minutes" (typed as M:SS).
+STATS = [
+    ("height", "Height", "body", "inches", "decimal"),
+    ("body_weight", "Body weight", "body", "lbs", "decimal"),
+    ("40_yard_dash", "40 yard dash", "speed", "seconds", "decimal"),
+    ("top_speed", "Top speed", "speed", "mph", "decimal"),
+    ("10_yard_dash", "10 yard dash", "speed", "seconds", "decimal"),
+    ("5_10_5", "5-10-5 shuttle", "agility", "seconds", "decimal"),
+    ("bench_press", "Bench press (1 rep max)", "strength", "lbs", "decimal"),
+    ("pull_ups", "Pull ups (max reps)", "strength", "reps", "whole"),
+    ("deadlift", "Deadlift (1 rep max)", "strength", "lbs", "decimal"),
+    ("squat", "Squat (1 rep max)", "strength", "lbs", "decimal"),
+    ("countermovement_jump", "Countermovement jump", "jump", "inches", "decimal"),
+    ("running_vertical_jump", "Running vertical jump", "jump", "inches", "decimal"),
+    ("mile_time", "Mile time", "stamina", "seconds", "minutes"),
+    ("significant_injuries", "Total significant injuries", "injury", "injuries", "whole"),
+]
+
+
+def parse_stat_value(text, kind):
+    """
+    Turn what the user typed into a number, or return None if it isn't valid.
+    "minutes" values are typed as M:SS (e.g. 6:30) and saved as total seconds.
+    """
+    text = text.strip()
+    try:
+        if kind == "minutes":
+            minutes, seconds = text.split(":")
+            minutes, seconds = int(minutes), int(seconds)
+            if minutes < 0 or not 0 <= seconds < 60:
+                return None
+            value = minutes * 60 + seconds
+        elif kind == "whole":
+            value = int(text)
+        else:
+            value = float(text)
+    except ValueError:
+        return None
+
+    # Counts can be 0 (no injuries, no pull ups); times, speeds, weights and jumps can't
+    if kind == "whole":
+        return value if value >= 0 else None
+    return value if value > 0 else None
+
+
 def enter_stat(user, name, value):
     """Save one Stat (e.g. "bench_press", 225) for the user."""
-    pass
+    category = next(stat[2] for stat in STATS if stat[0] == name)
+    # If the user already has this stat, update it instead of saving a duplicate
+    stat = session.scalar(
+        select(Stat).where(Stat.user_id == user.id, Stat.name == name)
+    )
+    if stat is None:
+        stat = Stat(user_id=user.id, name=name, category=category, value=value)
+        session.add(stat)
+    else:
+        stat.value = value
+    session.commit()
+    return stat
+
+
+def enter_stats_menu(user):
+    """Prompt the user for every stat in STATS and save each one."""
+    print("Now enter your stats.")
+    current_category = None
+    for name, label, category, unit, kind in STATS:
+        # Prints a header each time a new category starts
+        if category != current_category:
+            print(f"\n-- {category.capitalize()} --")
+            current_category = category
+
+        if kind == "minutes":
+            prompt = f"{label} (M:SS): "
+        else:
+            prompt = f"{label} ({unit}): "
+
+        value = parse_stat_value(input(prompt), kind)
+        # Keeps asking until the value is valid
+        while value is None:
+            if kind == "minutes":
+                print("Please enter a time like 6:30.")
+            elif kind == "whole":
+                print("Please enter a whole number of 0 or more.")
+            else:
+                print("Please enter a number greater than 0.")
+            value = parse_stat_value(input(prompt), kind)
+
+        enter_stat(user, name, value)
+    print("\nYour stats have been saved!")
+
+
+def get_stats(user):
+    """Return a dict of the user's stats, e.g. {"bench_press": 225.0, ...}."""
+    stats = session.scalars(select(Stat).where(Stat.user_id == user.id)).all()
+    return {stat.name: stat.value for stat in stats}
+
+
+def format_stat_value(value, unit, kind):
+    """Turn a saved value into readable text, e.g. 390 -> "6:30", 225.0 -> "225 lbs"."""
+    if kind == "minutes":
+        minutes, seconds = divmod(int(value), 60)
+        return f"{minutes}:{seconds:02d}"
+    if kind == "whole" or value == int(value):
+        return f"{int(value)} {unit}"
+    return f"{value} {unit}"
+
+
+def view_stats_menu(user):
+    """Print all of the user's stats, grouped by category."""
+    stats = get_stats(user)
+    print(f"\n{user.username}'s stats")
+    current_category = None
+    for name, label, category, unit, kind in STATS:
+        # Prints a header each time a new category starts
+        if category != current_category:
+            print(f"\n-- {category.capitalize()} --")
+            current_category = category
+
+        if name in stats:
+            print(f"{label}: {format_stat_value(stats[name], unit, kind)}")
+        else:
+            print(f"{label}: not entered")
 
 
 # 4. Log exercises (Dylan)
@@ -149,12 +270,26 @@ def main():
         user = create_account_menu()
         while user is None:
             user = create_account_menu()
+        # New users enter their stats right after creating their account
+        enter_stats_menu(user)
     else:
         user = login_menu()
-    
 
+    # Menu for a logged in user
+    while True:
+        print("\n1. View stats")
+        print("2. Quit")
+        choice = input("Choose an option: ")
+        while choice != "1" and choice != "2":
+            choice = input("Invalid option. Try again: ")
 
-    # TODO: login, then show stats, meta scores, leaderboard rank
+        if choice == "1":
+            view_stats_menu(user)
+        else:
+            print("Goodbye!")
+            break
+
+    # TODO: meta scores, leaderboard rank
 
 
 if __name__ == "__main__":
