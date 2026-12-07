@@ -89,7 +89,9 @@ def parse_stat_value(text, kind):
     Turn what the user typed into a number, or return None if it isn't valid.
     "minutes" values are typed as M:SS (e.g. 6:30) and saved as total seconds.
     """
+
     text = text.strip()
+    # Removes leading and trailing characters from a string and returns a new string
     try:
         if kind == "minutes":
             minutes, seconds = text.split(":")
@@ -130,12 +132,14 @@ def enter_stats_menu(user):
     """Prompt the user for every stat in STATS and save each one."""
     print("Now enter your stats.")
     current_category = None
+    # Splits each each stat into its name, label, stat category, unit, and number format
     for name, label, category, unit, kind in STATS:
         # Prints a header each time a new category starts
         if category != current_category:
             print(f"\n-- {category.capitalize()} --")
             current_category = category
 
+        # Builds the prompt: times ask for M:SS, other stats show their unit (e.g. lbs)
         if kind == "minutes":
             prompt = f"{label} (M:SS): "
         else:
@@ -166,6 +170,7 @@ def format_stat_value(value, unit, kind):
     """Turn a saved value into readable text, e.g. 390 -> "6:30", 225.0 -> "225 lbs"."""
     # The two different kinds of units are minutes with format :, and units with whole number format
     if kind == "minutes":
+        # Divmod takes in two non-complex numbers and returns a tuple containing their quotient and remainder
         minutes, seconds = divmod(int(value), 60)
         return f"{minutes}:{seconds:02d}"
     if kind == "whole" or value == int(value):
