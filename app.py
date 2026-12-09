@@ -8,7 +8,7 @@ from datetime import datetime
 from sqlalchemy import select, func
 
 from database import init_db, session
-from models import User, Stat, Exercise, ExerciseQuantity, ExerciseLog, Score, Challenge, Message
+from models import User, Stat, Exercise, ExerciseQuantity, Score, Challenge, Message
 from ratings import (
     speed_rating,
     agility_rating,
@@ -181,6 +181,7 @@ def enter_stats_menu(user):
 def get_stats(user):
     """Return a dict of the user's stats, e.g. {"bench_press": 225.0, ...}."""
     stats = session.scalars(select(Stat).where(Stat.user_id == user.id)).all()
+    # .all() returns all matching stat instances as a standard python list
     return {stat.name: stat.value for stat in stats}
 
 
@@ -230,15 +231,15 @@ def seed_exercises():
     for name in EXERCISES:
         get_exercise(name)
 
-
+# Keeps track of how many times a user has logged an exercise in a date
 def logs_today(user, exercise):
     """Count how many times the user has already logged this exercise today."""
     midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     return session.scalar(
-        select(func.count(ExerciseLog.id)).where(
-            ExerciseLog.user_id == user.id,
-            ExerciseLog.exercise_id == exercise.id,
-            ExerciseLog.logged_at >= midnight
+        select(func.count(ExerciseQuantity.id)).where(
+            ExerciseQuantity.user_id == user.id,
+            ExerciseQuantity.exercise_id == exercise.id,
+            ExerciseQuantity.logged_at >= midnight
         )
     )
 
@@ -246,9 +247,9 @@ def logs_today(user, exercise):
 def get_training_boosts(user):
     """Return the total points the user has earned from workouts in each category."""
     rows = session.execute(
-        select(Exercise.category, func.sum(ExerciseLog.boost))
-        .join(Exercise, ExerciseLog.exercise_id == Exercise.id)
-        .where(ExerciseLog.user_id == user.id)
+        select(Exercise.category, func.sum(ExerciseQuantity.boost))
+        .join(Exercise, ExerciseQuantity.exercise_id == Exercise.id)
+        .where(ExerciseQuantity.user_id == user.id)
         .group_by(Exercise.category)
     ).all()
     return {category: total for category, total in rows}
@@ -260,6 +261,7 @@ def log_exercise(user, exercise_name, values):
     values is what the user entered, e.g. {"sets": 5, "reps": 5, "weight": 275}.
     Returns (log, records), where records is a list of (stat name, old value, new value).
     """
+    # Gets the exercise and the user's stats
     exercise = get_exercise(exercise_name)
     stats = get_stats(user)
 
@@ -271,8 +273,8 @@ def log_exercise(user, exercise_name, values):
     else:
         boost = training_boost(exercise_name, values, stats.get("body_weight"),
                                current_rating, logs_today(user, exercise))
-
-    log = ExerciseLog(user_id=user.id, exercise_id=exercise.id, boost=boost, **values)
+    
+    log = ExerciseQuantity(user_id=user.id, exercise_id=exercise.id, boost=boost, **values)
     session.add(log)
     session.commit()
 

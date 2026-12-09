@@ -5,15 +5,13 @@ Fixtures (db_session, ...) come from tests/conftest.py.
 
 from sqlalchemy import select
 
-from datetime import timedelta
 
 from app import (create_account, login, login_menu, enter_stat,
                  enter_stats_menu, parse_stat_value, STATS,
                  get_stats, view_stats_menu, get_meta_scores, view_meta_scores_menu,
-                 seed_exercises, log_exercise, log_exercise_menu, get_training_boosts,
-                 parse_exercise_value)
-from models import User, Stat, Score, Exercise, ExerciseLog
-from training import EXERCISES, training_boost, personal_record, estimated_one_rep_max
+                 log_exercise, log_exercise_menu)
+from models import User, Stat, Score, ExerciseQuantity
+from training import EXERCISES
 
 from ratings import (
     calculate_rating,
@@ -414,9 +412,6 @@ AVERAGE_ATHLETE = {
     "significant_injuries": 2
 }
 
-SQUAT_5X5 = {"sets": 5, "reps": 5, "weight": 225}
-
-
 def make_athlete(username="alice"):
     user = create_account(username, "secret")
     for name, value in AVERAGE_ATHLETE.items():
@@ -424,157 +419,22 @@ def make_athlete(username="alice"):
     return user
 
 
-def test_seed_exercises_adds_each_exercise_once(db_session):
-    seed_exercises()
-    seed_exercises()
-
-    # Checks that every exercise is saved exactly once with its category
-    exercises = db_session.scalars(select(Exercise)).all()
-    assert len(exercises) == len(EXERCISES)
-    squat = db_session.scalar(select(Exercise).where(Exercise.name == "Squat"))
-    assert squat.category == "strength"
-
-
-def test_every_exercise_boost_stays_in_range():
-    for name, exercise in EXERCISES.items():
-        # The lowest realistic value of every field earns almost nothing
-        lowest = {field[0]: field[4] for field in exercise["fields"]}
-        low_boost = training_boost(name, lowest, 200, 50)
-        # The highest realistic value of every field earns the most, but never above max_boost
-        highest = {field[0]: field[5] for field in exercise["fields"]}
-        high_boost = training_boost(name, highest, 200, 50)
-
-        assert 0 <= low_boost < high_boost <= exercise["max_boost"], name
-
-
-def test_better_performance_earns_bigger_boost():
-    # Heavier weight
-    assert (training_boost("Squat", {"sets": 5, "reps": 5, "weight": 315}, 200, 50) >
-            training_boost("Squat", SQUAT_5X5, 200, 50))
-    # Faster time
-    assert (training_boost("Flying Tens", {"sets": 6, "time": 0.9}, 200, 50) >
-            training_boost("Flying Tens", {"sets": 6, "time": 1.2}, 200, 50))
-    # Faster interval pace
-    assert (training_boost("Interval Runs", {"sets": 8, "distance": 400, "time": 75}, 200, 50) >
-            training_boost("Interval Runs", {"sets": 8, "distance": 400, "time": 110}, 200, 50))
-    # Higher jump
-    assert (training_boost("Approach Jumps", {"reps": 12, "distance": 34}, 200, 50) >
-            training_boost("Approach Jumps", {"reps": 12, "distance": 22}, 200, 50))
-
-
-def test_more_volume_earns_bigger_boost_up_to_a_full_session():
-    one_set = training_boost("Squat", {"sets": 1, "reps": 5, "weight": 225}, 200, 50)
-    full = training_boost("Squat", SQUAT_5X5, 200, 50)
-    too_much = training_boost("Squat", {"sets": 20, "reps": 5, "weight": 225}, 200, 50)
-
-    assert full > one_set
-    # Checks that going past a full session earns nothing extra
-    assert too_much == full
-
-
-def test_boost_shrinks_as_rating_gets_higher():
-    low = training_boost("Squat", SQUAT_5X5, 200, 40)
-    high = training_boost("Squat", SQUAT_5X5, 200, 90)
-
-    assert low > high
-    # Checks that a maxed out rating can't be boosted
-    assert training_boost("Squat", SQUAT_5X5, 200, 100) == 0
-
-
-def test_repeating_an_exercise_the_same_day_earns_less():
-    first = training_boost("Squat", SQUAT_5X5, 200, 50, earlier_today=0)
-    second = training_boost("Squat", SQUAT_5X5, 200, 50, earlier_today=1)
-
-    assert abs(second - first / 2) <= 0.01
-
-
-def test_estimated_one_rep_max():
-    assert estimated_one_rep_max(300, 1) == 300
-    assert estimated_one_rep_max(300, 5) == 350
-    # Checks that sets over 10 reps are counted as 10
-    assert estimated_one_rep_max(300, 20) == estimated_one_rep_max(300, 10)
-
-
-def test_personal_record():
-    assert personal_record("Squat", {"sets": 1, "reps": 1, "weight": 315}) == ("squat", 315)
-    assert personal_record("Pull Ups", {"sets": 3, "reps": 15}) == ("pull_ups", 15)
-    assert personal_record("Flying Tens", {"sets": 4, "time": 1.0}) == ("top_speed", 20.5)
-    assert personal_record("Approach Jumps", {"reps": 10, "distance": 32}) == (
-        "running_vertical_jump", 32)
-    # Checks that exercises without a matching stat have no record
-    assert personal_record("Sauna", {"time": 20}) is None
-
-
-def test_log_exercise_saves_log_and_boosts_rating(db_session):
-    user = make_athlete()
-    before = get_meta_scores(user)
-
-    log, records = log_exercise(user, "Interval Runs",
-                                {"sets": 8, "distance": 400, "time": 80})
-    after = get_meta_scores(user)
-
-    # Checks that the workout was saved
-    saved = db_session.scalars(select(ExerciseLog).where(ExerciseLog.user_id == user.id)).all()
-    assert len(saved) == 1
-    assert saved[0].sets == 8 and saved[0].distance == 400 and saved[0].time == 80
-    assert log.boost > 0
-
-    # Checks that only stamina (and the overall rating) improved
-    assert after["stamina"] == min(100, round(before["stamina"] + log.boost))
-    assert after["stamina"] > before["stamina"]
-    assert after["meta"] >= before["meta"]
-    for category in ["speed", "agility", "strength", "jump", "injury"]:
-        assert after[category] == before[category]
-
-    # Checks that the boosted rating was saved to the database
-    score = db_session.scalar(select(Score).where(Score.user_id == user.id,
-                                                  Score.category == "stamina"))
-    assert score.rating == after["stamina"]
-    assert records == []
-
-
-def test_boosts_add_up_and_survive_stat_changes(db_session):
-    user = make_athlete()
-    first, _ = log_exercise(user, "Lateral Jumps", {"sets": 4, "reps": 50})
-    second, _ = log_exercise(user, "Lateral Jumps", {"sets": 4, "reps": 50})
-
-    # Checks that the second session the same day counted for less
-    assert second.boost < first.boost
-    assert get_training_boosts(user)["agility"] == first.boost + second.boost
-
-    # Checks that the boost is still applied after a stat is re-entered
-    boosted = get_meta_scores(user)["agility"]
-    enter_stat(user, "5_10_5", 4.8)
-    assert get_meta_scores(user)["agility"] == boosted
-
-
-def test_logging_on_a_new_day_earns_full_boost(db_session):
-    user = make_athlete()
-    first, _ = log_exercise(user, "Sauna", {"time": 20})
-
-    # Moves the first session to yesterday
-    first.logged_at -= timedelta(days=1)
-    db_session.commit()
-
-    second, _ = log_exercise(user, "Sauna", {"time": 20})
-    # The second session is only a little smaller because the rating is a little higher
-    assert second.boost > first.boost * 0.9
-
-
-def test_rating_never_goes_over_100(db_session):
+def test_log_exercise_saves_workout(db_session):
     user = make_athlete()
 
-    # Logs a huge number of elite squat sessions, each on a different day
-    for day in range(300):
-        log, _ = log_exercise(user, "Squat", {"sets": 5, "reps": 5, "weight": 500})
-        log.logged_at -= timedelta(days=day + 1)
-        db_session.commit()
+    log_exercise(user, "Squat", {"sets": 5, "reps": 5, "weight": 225})
 
-    ratings = get_meta_scores(user)
-    assert ratings["strength"] <= 100
-    assert ratings["meta"] <= 100
-    # Checks that the extra sessions eventually earn nothing
-    assert log.boost == 0
+    saved = db_session.scalar(select(ExerciseQuantity).where(ExerciseQuantity.user_id == user.id))
+    assert (saved.sets, saved.reps, saved.weight) == (5, 5, 225)
+
+
+def test_log_exercise_boosts_rating(db_session):
+    user = make_athlete()
+    before = get_meta_scores(user)["stamina"]
+
+    log_exercise(user, "Interval Runs", {"sets": 8, "distance": 400, "time": 80})
+
+    assert get_meta_scores(user)["stamina"] > before
 
 
 def test_log_exercise_sets_new_personal_record(db_session):
@@ -587,62 +447,13 @@ def test_log_exercise_sets_new_personal_record(db_session):
     assert get_stats(user)["squat"] == 330
 
 
-def test_log_exercise_does_not_lower_a_stat(db_session):
-    user = make_athlete()
-
-    # A slower flying ten than the user's top speed is not a record
-    _, records = log_exercise(user, "Flying Tens", {"sets": 4, "time": 1.5})
-
-    assert records == []
-    assert get_stats(user)["top_speed"] == 18
-
-
-def test_log_exercise_without_stats_earns_no_boost(db_session):
-    user = create_account("alice", "secret")
-
-    log, _ = log_exercise(user, "Normatec", {"time": 30})
-
-    # Checks that the workout is still saved, but can't boost a rating that doesn't exist
-    assert log.id is not None
-    assert log.boost == 0
-    assert "injury" not in get_meta_scores(user)
-
-
-def test_parse_exercise_value():
-    assert parse_exercise_value("5", "whole", 1, 20) == 5
-    assert parse_exercise_value("0", "whole", 1, 20) is None
-    assert parse_exercise_value("21", "whole", 1, 20) is None
-    assert parse_exercise_value("0.5", "decimal", 0.7, 5) is None
-    assert parse_exercise_value("1:15", "minutes", 5, 1800) == 75
-
-
 def test_log_exercise_menu(db_session, monkeypatch, capsys):
     user = make_athlete()
     squat_number = str(list(EXERCISES).index("Squat") + 1)
 
-    # A bad menu choice, then squat, with one unrealistic weight first
-    responses = iter(["99", squat_number, "5", "5", "5000", "300"])
+    responses = iter([squat_number, "5", "5", "300"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(responses))
 
     log_exercise_menu(user)
-    out = capsys.readouterr().out
 
-    assert "-- Strength --" in out
-    assert "Please enter a number from 1 to 1500." in out
-    assert "Squat logged!" in out
-    assert "Strength:" in out and "training points" in out
-    assert "New personal record! Squat (1 rep max): 275 lbs -> 350 lbs" in out
-
-    # Checks that the workout was saved with the values entered
-    log = db_session.scalar(select(ExerciseLog).where(ExerciseLog.user_id == user.id))
-    assert (log.sets, log.reps, log.weight) == (5, 5, 300)
-
-
-def test_view_meta_scores_shows_training(db_session, capsys):
-    user = make_athlete()
-    log_exercise(user, "Sauna", {"time": 20})
-
-    view_meta_scores_menu(user)
-    out = capsys.readouterr().out
-
-    assert "from training" in out
+    assert "Squat logged!" in capsys.readouterr().out

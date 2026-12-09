@@ -43,21 +43,13 @@ class Exercise(Base):
 
 
 class ExerciseQuantity(Base):
-    """How many reps a user does of an exercise."""
-    __tablename__ = "exercise_quantities"
-
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"), primary_key=True)
-    reps: Mapped[int]
-
-
-class ExerciseLog(Base):
     """
-    One workout a user logged, e.g. 5 sets of 5 squats at 275 lbs.
+    How much of an exercise a user did in one logged workout,
+    e.g. 5 sets of 5 squats at 275 lbs.
     The value columns are general slots: each exercise in training.py
     says which ones it uses and what unit they are in.
     """
-    __tablename__ = "exercise_logs"
+    __tablename__ = "exercise_quantities"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
