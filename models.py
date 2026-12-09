@@ -4,6 +4,8 @@ that will be used to create objects
 and connect to data tables.
 """
 
+from datetime import datetime
+
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -41,12 +43,25 @@ class Exercise(Base):
 
 
 class ExerciseQuantity(Base):
-    """How many reps a user does of an exercise."""
+    """
+    How much of an exercise a user did in one logged workout,
+    e.g. 5 sets of 5 squats at 275 lbs.
+    The value columns are general slots: each exercise in training.py
+    says which ones it uses and what unit they are in.
+    """
     __tablename__ = "exercise_quantities"
 
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"), primary_key=True)
-    reps: Mapped[int]
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
+    sets: Mapped[int | None]
+    reps: Mapped[int | None]
+    weight: Mapped[float | None]
+    distance: Mapped[float | None]
+    time: Mapped[float | None]
+    # How many points this workout added to its category's rating
+    boost: Mapped[float] = mapped_column(default=0)
+    logged_at: Mapped[datetime] = mapped_column(default=datetime.now)
 
 
 class Score(Base):
