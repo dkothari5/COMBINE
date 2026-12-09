@@ -7,6 +7,16 @@ from sqlalchemy import select
 
 from database import init_db, session
 from models import User, Stat, Exercise, ExerciseQuantity, Score, Challenge, Message
+from ratings import (
+    speed_rating,
+    agility_rating,
+    strength_rating,
+    jump_rating,
+    stamina_rating,
+    injury_rating,
+    overall_rating,
+    WEIGHTS
+)
 
 
 # 1. Create account (Fletcher)
@@ -124,7 +134,12 @@ def enter_stat(user, name, value):
         session.add(stat)
     else:
         stat.value = value
+
     session.commit()
+
+    # Recalculates the user's ratings whenever a stat changes
+    get_meta_scores(user)
+
     return stat
 
 
@@ -203,8 +218,160 @@ def log_exercise(user, exercise, times_per_week):
 
 # 5. View meta scores (Fletcher)
 def get_meta_scores(user):
-    """Return a dict like {"speed": 80, "strength": 65, ..., "meta": 72} (1-100)."""
-    pass
+    """Calculates and saves the user's athletic ratings."""
+
+    # Retrieves all of the user's athletic measurements
+    # using Fletcher's existing get_stats() function
+    stats = get_stats(user)
+
+    # Creates a dictionary to store the calculated ratings
+    ratings = {}
+
+    # SPEED
+    # Checks that all three speed measurements have been entered
+    if all(name in stats for name in [
+        "40_yard_dash", "10_yard_dash", "top_speed"
+    ]):
+        ratings["speed"] = speed_rating(
+            stats["40_yard_dash"],
+            stats["10_yard_dash"],
+            stats["top_speed"]
+        )
+
+    # AGILITY
+    # Calculates agility using the 5-10-5 shuttle time
+    if "5_10_5" in stats:
+        ratings["agility"] = agility_rating(
+            stats["5_10_5"]
+        )
+
+    # STRENGTH
+    # Checks that all strength measurements and body weight exist
+    if all(name in stats for name in [
+        "deadlift", "pull_ups", "bench_press",
+        "squat", "body_weight"
+    ]) and stats["body_weight"] > 0:
+
+        ratings["strength"] = strength_rating(
+            stats["deadlift"],
+            stats["pull_ups"],
+            stats["bench_press"],
+            stats["squat"],
+            stats["body_weight"]
+        )
+
+    # JUMP
+    # Checks that both jump measurements have been entered
+    if all(name in stats for name in [
+        "running_vertical_jump", "countermovement_jump"
+    ]):
+        ratings["jump"] = jump_rating(
+            stats["running_vertical_jump"],
+            stats["countermovement_jump"]
+        )
+
+    # STAMINA
+    # Calculates stamina using the user's mile time
+    if "mile_time" in stats:
+        ratings["stamina"] = stamina_rating(
+            stats["mile_time"]
+        )
+
+    # INJURY
+    # Calculates the rating based on significant injury history
+    if "significant_injuries" in stats:
+        ratings["injury"] = injury_rating(
+            stats["significant_injuries"]
+        )
+
+    # OVERALL META SCORE
+    # Only calculates the overall rating if all six category ratings exist
+    if all(category in ratings for category in WEIGHTS):
+        ratings["meta"] = overall_rating(
+            ratings["speed"],
+            ratings["agility"],
+            ratings["strength"],
+            ratings["jump"],
+            ratings["stamina"],
+            ratings["injury"]
+        )
+
+    # Retrieves any ratings that have already been saved for the user
+    existing_scores = session.scalars(
+        select(Score).where(Score.user_id == user.id)
+    ).all()
+
+    # Removes outdated ratings if their required measurements are missing
+    for score in existing_scores:
+        if score.category in WEIGHTS or score.category == "meta":
+            if score.category not in ratings:
+                session.delete(score)
+
+    # Goes through each calculated rating
+    for category, rating in ratings.items():
+
+        # Checks whether the user already has a score for this category
+        score = session.scalar(
+            select(Score).where(
+                Score.user_id == user.id,
+                Score.category == category
+            )
+        )
+
+        # Creates a new score if one does not already exist
+        if score is None:
+            score = Score(
+                user_id=user.id,
+                category=category,
+                rating=rating
+            )
+
+            session.add(score)
+
+        # Updates the existing score instead of creating a duplicate
+        else:
+            score.rating = rating
+
+    # Permanently saves all ratings to the database
+    session.commit()
+
+    # Returns all of the calculated ratings
+    return ratings
+def view_meta_scores_menu(user):
+    """Displays the user's athletic ratings."""
+
+    # Calculates the user's ratings using their latest measurements
+    ratings = get_meta_scores(user)
+
+    print(f"\n{user.username}'s Meta Scores:")
+
+    # Lists the categories in the order they should be displayed
+    categories = [
+        "speed",
+        "agility",
+        "strength",
+        "jump",
+        "stamina",
+        "injury",
+        "meta"
+    ]
+
+    # Goes through each rating category
+    for category in categories:
+
+        # Displays the overall rating with a more descriptive label
+        if category == "meta":
+            label = "Overall Rating"
+        else:
+            label = category.capitalize()
+
+        # Displays the rating if the required stats have been entered
+        if category in ratings:
+            print(f"{label}: {ratings[category]}/100")
+
+        # Tells the user if a rating cannot yet be calculated
+        else:
+            print(f"{label}: Not yet rated")
 
 
 # 6. View leaderboards (Dylan)
@@ -282,15 +449,27 @@ def main():
         user = login_menu()
 
     # Menu for a logged in user
+        # Menu for a logged-in user
     while True:
         print("\n1. View stats")
-        print("2. Quit")
+        print("2. View meta scores")
+        print("3. Quit")
+
         choice = input("Choose an option: ")
-        while choice != "1" and choice != "2":
+
+        # Keeps asking until the user enters a valid menu option
+        while choice not in ["1", "2", "3"]:
             choice = input("Invalid option. Try again: ")
 
+        # Displays the user's athletic measurements
         if choice == "1":
             view_stats_menu(user)
+
+        # Displays the user's calculated athletic ratings
+        elif choice == "2":
+            view_meta_scores_menu(user)
+
+        # Exits the application
         else:
             print("Goodbye!")
             break

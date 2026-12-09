@@ -7,8 +7,19 @@ from sqlalchemy import select
 
 from app import (create_account, login, login_menu, enter_stat,
                  enter_stats_menu, parse_stat_value, STATS,
-                 get_stats, view_stats_menu)
-from models import User, Stat
+                 get_stats, view_stats_menu, get_meta_scores, view_meta_scores_menu)
+from models import User, Stat, Score
+
+from ratings import (
+    calculate_rating,
+    speed_rating,
+    agility_rating,
+    strength_rating,
+    jump_rating,
+    stamina_rating,
+    injury_rating,
+    overall_rating
+)
 
 
 # 1. Create account
@@ -181,3 +192,199 @@ def test_view_stats_menu_prints_stats(db_session, capsys):
     assert "Body weight: 205.5 lbs" in out
     # Checks that missing stats are marked as not entered
     assert "Squat (1 rep max): not entered" in out
+# View meta scores (Dylan)
+
+def test_calculate_rating_limits():
+    # Checks that ratings stay between 1 and 100
+    assert calculate_rating(24, 10, 24) == 100
+    assert calculate_rating(10, 10, 24) == 1
+
+    # Checks that measurements outside the range are capped
+    assert calculate_rating(30, 10, 24) == 100
+    assert calculate_rating(5, 10, 24) == 1
+
+    # Checks that lower values produce higher reversed ratings
+    assert calculate_rating(4.2, 4.2, 7, True) == 100
+    assert calculate_rating(7, 4.2, 7, True) == 1
+
+
+def test_speed_rating():
+    # Checks the maximum and minimum speed ratings
+    assert speed_rating(4.2, 1.4, 24) == 100
+    assert speed_rating(7, 2.5, 10) == 1
+
+    # Checks that faster measurements produce a higher rating
+    assert speed_rating(4.5, 1.6, 22) > speed_rating(5.5, 2, 17)
+
+
+def test_agility_rating():
+    # Checks that faster shuttle times earn higher ratings
+    assert agility_rating(3.8) == 100
+    assert agility_rating(6.5) == 1
+    assert agility_rating(4.5) > agility_rating(5.5)
+
+
+def test_strength_rating():
+    # Checks the maximum relative strength rating
+    assert strength_rating(450, 30, 300, 375, 150) == 100
+
+    # Checks that identical lifting-to-body-weight ratios
+    # result in identical strength ratings
+    athlete1 = strength_rating(300, 12, 150, 225, 150)
+    athlete2 = strength_rating(400, 12, 200, 300, 200)
+
+    assert athlete1 == athlete2
+
+
+def test_jump_rating():
+    # Checks the maximum and minimum jump ratings
+    assert jump_rating(45, 40) == 100
+    assert jump_rating(10, 8) == 1
+
+    # Checks that higher jumps produce higher ratings
+    assert jump_rating(35, 30) > jump_rating(20, 15)
+
+
+def test_stamina_rating():
+    # Checks the maximum and minimum stamina ratings
+    assert stamina_rating(240) == 100
+    assert stamina_rating(720) == 1
+
+    # Checks that faster mile times produce higher ratings
+    assert stamina_rating(300) > stamina_rating(420)
+
+
+def test_injury_rating():
+    # Checks that fewer injuries produce higher ratings
+    assert injury_rating(0) == 100
+    assert injury_rating(10) == 1
+    assert injury_rating(1) > injury_rating(5)
+
+
+def test_overall_rating():
+    # Checks that all perfect category ratings produce a perfect overall rating
+    assert overall_rating(100, 100, 100, 100, 100, 100) == 100
+
+    # Checks that all minimum ratings produce a minimum overall rating
+    assert overall_rating(1, 1, 1, 1, 1, 1) == 1
+
+    # Checks that the weighted average is calculated correctly
+    assert overall_rating(80, 70, 90, 60, 75, 100) == 77
+def test_get_meta_scores(db_session):
+    user = create_account("alice", "secret")
+
+    # Enters all measurements at their maximum rating benchmarks
+    measurements = {
+        "height": 72,
+        "body_weight": 150,
+        "40_yard_dash": 4.2,
+        "10_yard_dash": 1.4,
+        "top_speed": 24,
+        "5_10_5": 3.8,
+        "deadlift": 450,
+        "pull_ups": 30,
+        "bench_press": 300,
+        "squat": 375,
+        "running_vertical_jump": 45,
+        "countermovement_jump": 40,
+        "mile_time": 240,
+        "significant_injuries": 0
+    }
+
+    # Saves each measurement to the test database
+    for name, value in measurements.items():
+        enter_stat(user, name, value)
+
+    # Calculates the user's ratings
+    ratings = get_meta_scores(user)
+
+    # Checks that all seven ratings were calculated correctly
+    assert ratings == {
+        "speed": 100,
+        "agility": 100,
+        "strength": 100,
+        "jump": 100,
+        "stamina": 100,
+        "injury": 100,
+        "meta": 100
+    }
+
+    # Checks that all seven ratings were saved in the database
+    scores = db_session.scalars(
+        select(Score).where(Score.user_id == user.id)
+    ).all()
+
+    assert len(scores) == 7
+
+
+def test_get_meta_scores_updates_existing(db_session):
+    user = create_account("alice", "secret")
+
+    # Creates an initial stamina rating
+    enter_stat(user, "mile_time", 480)
+    old_rating = get_meta_scores(user)["stamina"]
+
+    # Updates the user's mile time
+    enter_stat(user, "mile_time", 360)
+    new_rating = get_meta_scores(user)["stamina"]
+
+    # Checks that the faster mile improves the stamina rating
+    assert new_rating > old_rating
+
+    # Checks that the existing score was updated, not duplicated
+    scores = db_session.scalars(
+        select(Score).where(
+            Score.user_id == user.id,
+            Score.category == "stamina"
+        )
+    ).all()
+
+    assert len(scores) == 1
+    assert scores[0].rating == new_rating
+
+
+def test_get_meta_scores_incomplete_stats(db_session):
+    user = create_account("alice", "secret")
+
+    # Enters only one of the three required speed measurements
+    enter_stat(user, "40_yard_dash", 4.8)
+
+    ratings = get_meta_scores(user)
+
+    # Checks that incomplete categories are not given ratings
+    assert "speed" not in ratings
+
+    # Checks that the overall score is not calculated
+    assert "meta" not in ratings
+
+
+def test_get_meta_scores_user_isolation(db_session):
+    alice = create_account("alice", "secret")
+    bob = create_account("bob", "secret")
+
+    # Gives both users different mile times
+    enter_stat(alice, "mile_time", 300)
+    enter_stat(bob, "mile_time", 600)
+
+    # Checks that each user's rating uses their own measurements
+    assert get_meta_scores(alice)["stamina"] > get_meta_scores(bob)["stamina"]
+
+
+def test_view_meta_scores_menu(db_session, capsys):
+    user = create_account("alice", "secret")
+
+    # Enters a measurement that produces a perfect stamina rating
+    enter_stat(user, "mile_time", 240)
+
+    # Displays the user's ratings
+    view_meta_scores_menu(user)
+
+    # Captures the printed output
+    output = capsys.readouterr().out
+
+    # Checks that the stamina rating is displayed correctly
+    assert "Stamina: 100/100" in output
+
+    # Checks that missing ratings are displayed correctly
+    assert "Speed: Not yet rated" in output
+    assert "Overall Rating: Not yet rated" in output
