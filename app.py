@@ -281,6 +281,7 @@ def log_exercise(user, exercise_name, values):
     # If the workout beat the stat it measures (e.g. a heavier squat), it becomes the new stat
     records = []
     record = personal_record(exercise_name, values)
+    # For the stats, where higher is better, like squat weight, it updates the record is the new value is higher than old
     if record is not None:
         stat_name, value = record
         old_value = stats.get(stat_name)
@@ -363,6 +364,7 @@ def log_exercise_menu(user):
         extra = ", plus your new personal record" if records else ""
         print(f"{category.capitalize()}: {before[category]} -> {after[category]}/100 "
               f"(+{log.boost:.2f} training points{extra})")
+        # .2f displays a number rounded to 2 decimal places
         if earlier_today > 0:
             print(f"You already logged {name} today, so this session counted for less.")
         if after[category] == 100:

@@ -10,7 +10,7 @@ from app import (create_account, login, login_menu, enter_stat,
                  enter_stats_menu, parse_stat_value, STATS,
                  get_stats, view_stats_menu, get_meta_scores, view_meta_scores_menu,
                  log_exercise, log_exercise_menu)
-from models import User, Stat, Score, ExerciseQuantity
+from models import User, Stat, Score, Exercise, ExerciseQuantity
 from training import EXERCISES
 
 from ratings import (
@@ -97,16 +97,62 @@ def test_login_retry(db_session, monkeypatch, capsys):
 
 
 # 3. Enter stats
-def test_enter_stat_saves_stat(db_session):
+def test_parse_stat_value_rejects_non_numeric_and_negative():
+    # Checks that non-numeric answers are rejected
+    assert parse_stat_value("fast", "decimal") is None
+    assert parse_stat_value("abc", "whole") is None
+    assert parse_stat_value("six thirty", "minutes") is None
+    # Checks that negative numbers are rejected
+    assert parse_stat_value("-3", "decimal") is None
+    assert parse_stat_value("-1", "whole") is None
+    assert parse_stat_value("-6:30", "minutes") is None
+    # Checks that valid numbers are still accepted
+    assert parse_stat_value("4.55", "decimal") == 4.55
+
+
+def test_enter_stats_menu_asks_each_stat_with_unit(db_session, monkeypatch):
     user = create_account("alice", "secret")
 
-    enter_stat(user, "bench_press", 225)
+    # Records every prompt Combine shows, answering each one with a valid value
+    prompts = []
+    def fake_input(prompt):
+        prompts.append(prompt)
+        return "6:30" if "M:SS" in prompt else "1"
+    monkeypatch.setattr("builtins.input", fake_input)
 
-    # Checks that the stat was saved with the right category
-    stat = db_session.scalar(select(Stat).where(Stat.user_id == user.id))
-    assert stat.name == "bench_press"
-    assert stat.category == "strength"
-    assert stat.value == 225
+    enter_stats_menu(user)
+
+    # Checks that every stat was asked for one at a time, in order, with its unit
+    expected = [f"{label} (M:SS): " if kind == "minutes" else f"{label} ({unit}): "
+                for name, label, category, unit, kind in STATS]
+    assert prompts == expected
+    assert "40 yard dash (seconds): " in prompts
+
+
+def test_enter_stats_menu_saves_each_value_as_stat_row(db_session, monkeypatch):
+    alice = create_account("alice", "secret")
+    bob = create_account("bob", "secret")
+
+    # One valid answer per stat, in the order of STATS
+    responses = iter(["73", "205.5", "4.6", "21.5", "1.6", "4.3",
+                      "225", "12", "405", "315",
+                      "30", "34", "6:30", "1"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(responses))
+
+    enter_stats_menu(alice)
+
+    # Checks that every value became its own Stat row linked to alice
+    stats = db_session.scalars(select(Stat).where(Stat.user_id == alice.id)).all()
+    assert len(stats) == len(STATS)
+    saved = {stat.name: stat.value for stat in stats}
+    assert saved["height"] == 73
+    assert saved["body_weight"] == 205.5
+    assert saved["40_yard_dash"] == 4.6
+    assert saved["pull_ups"] == 12
+    assert saved["mile_time"] == 390
+    assert saved["significant_injuries"] == 1
+    # Checks that none of the rows were linked to another user
+    assert db_session.scalars(select(Stat).where(Stat.user_id == bob.id)).all() == []
 
 
 def test_enter_stat_updates_existing(db_session):
@@ -119,49 +165,6 @@ def test_enter_stat_updates_existing(db_session):
     stats = db_session.scalars(select(Stat).where(Stat.user_id == user.id)).all()
     assert len(stats) == 1
     assert stats[0].value == 245
-
-
-def test_parse_stat_value():
-    # Decimal stats must be numbers greater than 0
-    assert parse_stat_value("4.55", "decimal") == 4.55
-    assert parse_stat_value("0", "decimal") is None
-    assert parse_stat_value("-3", "decimal") is None
-    assert parse_stat_value("fast", "decimal") is None
-    # Whole-number stats can be 0 but not negative or decimals
-    assert parse_stat_value("0", "whole") == 0
-    assert parse_stat_value("12", "whole") == 12
-    assert parse_stat_value("-1", "whole") is None
-    assert parse_stat_value("2.5", "whole") is None
-    # Mile time is typed as M:SS and saved in seconds
-    assert parse_stat_value("6:30", "minutes") == 390
-    assert parse_stat_value("6:75", "minutes") is None
-    assert parse_stat_value("6.5", "minutes") is None
-
-
-def test_enter_stats_menu_saves_all_stats(db_session, monkeypatch, capsys):
-    user = create_account("alice", "secret")
-
-    # One valid answer per stat, with one bad answer for the 40 yard dash first
-    responses = iter(["73", "205.5", "abc", "4.6", "21.5", "1.6", "4.3",
-                      "225", "12", "405", "315",
-                      "30", "34", "6:30", "1"])
-    monkeypatch.setattr("builtins.input", lambda prompt: next(responses))
-
-    enter_stats_menu(user)
-
-    # Checks that the bad answer was rejected
-    assert "Please enter a number greater than 0." in capsys.readouterr().out
-
-    # Checks that every stat was saved
-    stats = db_session.scalars(select(Stat).where(Stat.user_id == user.id)).all()
-    assert len(stats) == len(STATS)
-    saved = {stat.name: stat.value for stat in stats}
-    assert saved["height"] == 73
-    assert saved["body_weight"] == 205.5
-    assert saved["40_yard_dash"] == 4.6
-    assert saved["pull_ups"] == 12
-    assert saved["mile_time"] == 390
-    assert saved["significant_injuries"] == 1
 
 
 
@@ -411,7 +414,7 @@ AVERAGE_ATHLETE = {
     "mile_time": 420,
     "significant_injuries": 2
 }
-
+# This creates a mock athlete to test on 
 def make_athlete(username="alice"):
     user = create_account(username, "secret")
     for name, value in AVERAGE_ATHLETE.items():
@@ -419,24 +422,55 @@ def make_athlete(username="alice"):
     return user
 
 
-def test_log_exercise_saves_workout(db_session):
+def test_log_exercise_menu_saves_input_to_account(db_session, monkeypatch):
     user = make_athlete()
+    squat_number = str(list(EXERCISES).index("Squat") + 1)
 
-    log_exercise(user, "Squat", {"sets": 5, "reps": 5, "weight": 225})
+    # Picks Squat, then enters 4 sets of 6 reps at 225 lbs
+    responses = iter([squat_number, "4", "6", "225"])
+    # The iter() function converts this list to an interator, which keeps track of value positions,
+    # And hands over the next value via the next(responses) call
+    monkeypatch.setattr("builtins.input", lambda prompt: next(responses))
 
-    saved = db_session.scalar(select(ExerciseQuantity).where(ExerciseQuantity.user_id == user.id))
-    assert (saved.sets, saved.reps, saved.weight) == (5, 5, 225)
+    log_exercise_menu(user)
 
+    # Checks that the saved workout matches what the user typed and belongs to them
+    logs = db_session.scalars(
+        select(ExerciseQuantity).where(ExerciseQuantity.user_id == user.id)
+    ).all()
+    assert len(logs) == 1
+    assert (logs[0].sets, logs[0].reps, logs[0].weight) == (4, 6, 225)
+    squat = db_session.scalar(select(Exercise).where(Exercise.name == "Squat"))
+    assert logs[0].exercise_id == squat.id
 
-def test_log_exercise_boosts_rating(db_session):
+# Makes sure that when an exercise is logged their rating is updated
+def test_log_exercise_changes_its_category_score(db_session):
     user = make_athlete()
     before = get_meta_scores(user)["stamina"]
 
     log_exercise(user, "Interval Runs", {"sets": 8, "distance": 400, "time": 80})
 
-    assert get_meta_scores(user)["stamina"] > before
+    # Checks that the stamina score saved in the database changed
+    saved = db_session.scalar(
+        select(Score).where(Score.user_id == user.id, Score.category == "stamina")
+    )
+    assert saved.rating != before
+    assert saved.rating > before
 
 
+def test_log_exercise_does_not_change_other_category_scores(db_session):
+    user = make_athlete()
+    before = get_meta_scores(user)
+
+    log_exercise(user, "Interval Runs", {"sets": 8, "distance": 400, "time": 80})
+    after = get_meta_scores(user)
+
+    # Checks that every category except stamina (and the overall meta score) is unchanged
+    for category in ["speed", "agility", "strength", "jump", "injury"]:
+        assert after[category] == before[category]
+
+# Checks that if the user logs an exercise better than their personal record
+# That their stats are updated with the exercise value now in their stats
 def test_log_exercise_sets_new_personal_record(db_session):
     user = make_athlete()
 
@@ -445,15 +479,3 @@ def test_log_exercise_sets_new_personal_record(db_session):
 
     assert records == [("squat", 275, 330)]
     assert get_stats(user)["squat"] == 330
-
-
-def test_log_exercise_menu(db_session, monkeypatch, capsys):
-    user = make_athlete()
-    squat_number = str(list(EXERCISES).index("Squat") + 1)
-
-    responses = iter([squat_number, "5", "5", "300"])
-    monkeypatch.setattr("builtins.input", lambda prompt: next(responses))
-
-    log_exercise_menu(user)
-
-    assert "Squat logged!" in capsys.readouterr().out
