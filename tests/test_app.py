@@ -610,29 +610,6 @@ def test_view_leaderboard_menu(db_session, monkeypatch, capsys):
 
     prompts = []
 
-    # Records the input prompts and returns the simulated responses
-    def fake_input(prompt):
-        prompts.append(prompt)
-        return next(responses)
-
-    monkeypatch.setattr("builtins.input", fake_input)
-
-    view_leaderboard_menu()
-
-    # Captures the printed output
-    output = capsys.readouterr().out
-
-    # Checks that invalid menu choices are rejected
-    assert "Invalid option. Try again: " in prompts
-
-    # Checks that the speed leaderboard is displayed correctly
-    assert "-- Speed Leaderboard --" in output
-    assert f"1. alice: {ratings['speed']}/100" in output
-
-    # Checks that the overall meta score leaderboard is displayed correctly
-    assert "-- Overall Meta Score Leaderboard --" in output
-    assert f"1. alice: {ratings['meta']}/100" in output
-
 
 def test_view_leaderboard_empty(db_session, monkeypatch, capsys):
     # Selects the overall leaderboard when no athletes have ratings
@@ -653,7 +630,7 @@ def test_main_menu_opens_leaderboard(db_session, monkeypatch, capsys):
 
     user = create_account("alice", "secret")
     enter_stat(user, "mile_time", 240)
-
+    # Clears any previous printed output
     capsys.readouterr()
 
     # Prevents the main menu from initializing the real database

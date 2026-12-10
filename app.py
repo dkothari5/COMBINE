@@ -561,7 +561,7 @@ def view_meta_scores_menu(user):
 
 # 6. View leaderboards (Dylan)
 
-# Includes every rating category and the overall meta score
+# Includes every rating category and the overall meta score(Asterik returns all the weights for how the meta score is calculated)
 LEADERBOARD_CATEGORIES = ["meta", *WEIGHTS]
 
 
@@ -587,7 +587,7 @@ def get_leaderboard(category="meta"):
     previous_rating = None
     rank = 0
 
-    # Goes through each athlete in descending rating order
+    # Goes through each athlete in descending rating order(enumerate adds counter to this iteration)
     # enumerate starts at 1 instead of 0
     for position, (username, rating) in enumerate(rows, start=1):
 
