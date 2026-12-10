@@ -714,8 +714,10 @@ def get_suggestions(user):
 
 # Main menu
 def main():
-    init_db()
-    seed_exercises()
+    # Imported here because seed.py imports from app.py
+    from seed import seed
+    # Creates the tables and fills in any missing sample data
+    seed()
     print("Welcome to Combine!")
     # Menu Options
     print("1. Create Account")
