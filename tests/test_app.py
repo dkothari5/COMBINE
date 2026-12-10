@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app import (create_account, login, login_menu, enter_stat,
                  enter_stats_menu, parse_stat_value, STATS,
                  get_stats, view_stats_menu, get_meta_scores, view_meta_scores_menu,
-                 log_exercise, log_exercise_menu)
+                 log_exercise, log_exercise_menu, get_leaderboard, view_leaderboard_menu, LEADERBOARD_CATEGORIES)
 from models import User, Stat, Score, Exercise, ExerciseQuantity
 from training import EXERCISES
 
@@ -479,3 +479,184 @@ def test_log_exercise_sets_new_personal_record(db_session):
 
     assert records == [("squat", 275, 330)]
     assert get_stats(user)["squat"] == 330
+
+# 6. View leaderboards (Dylan)
+
+def test_get_leaderboard_sorts_ratings(db_session):
+    alice = create_account("alice", "secret")
+    bob = create_account("bob", "secret")
+    charlie = create_account("charlie", "secret")
+
+    # Enters different mile times to generate stamina ratings
+    enter_stat(alice, "mile_time", 420)
+    enter_stat(bob, "mile_time", 240)
+    enter_stat(charlie, "mile_time", 720)
+
+    # Checks that athletes are ranked in descending order
+    assert get_leaderboard("stamina") == [
+        (1, "bob", 100),
+        (2, "alice", stamina_rating(420)),
+        (3, "charlie", 1)
+    ]
+
+
+def test_get_leaderboard_tied_ranks(db_session):
+    # Creates athletes with identical stamina ratings
+    # Adds users in a different order to check alphabetical sorting within ties
+    for username in ["charlie", "bob", "alice", "david"]:
+        user = create_account(username, "secret")
+        enter_stat(user, "mile_time", 240 if username in ["bob", "alice"] else 720)
+
+    # Checks that athletes with identical ratings receive the same rank
+    assert get_leaderboard("stamina") == [
+        (1, "alice", 100),
+        (1, "bob", 100),
+        (3, "charlie", 1),
+        (3, "david", 1)
+    ]
+
+
+def test_get_leaderboard_all_categories_and_meta(db_session):
+    user = make_athlete()
+    ratings = get_meta_scores(user)
+
+    # Checks that all six rating categories and the meta score
+    # have their own leaderboard
+    assert set(LEADERBOARD_CATEGORIES) == {
+        "meta", "speed", "agility", "strength",
+        "jump", "stamina", "injury"
+    }
+
+    # Checks that each leaderboard displays the correct rating
+    for category in LEADERBOARD_CATEGORIES:
+        assert get_leaderboard(category) == [
+            (1, "alice", ratings[category])
+        ]
+
+    # Checks that the meta score leaderboard is the default
+    assert get_leaderboard() == [
+        (1, "alice", ratings["meta"])
+    ]
+
+
+def test_get_leaderboard_excludes_missing_ratings(db_session):
+    alice = create_account("alice", "secret")
+    bob = create_account("bob", "secret")
+
+    # Gives Alice a stamina rating and Bob an agility rating
+    enter_stat(alice, "mile_time", 240)
+    enter_stat(bob, "5_10_5", 3.8)
+
+    # Checks that athletes only appear on leaderboards
+    # for which they have a calculated rating
+    assert get_leaderboard("stamina") == [(1, "alice", 100)]
+    assert get_leaderboard("agility") == [(1, "bob", 100)]
+
+    # Neither athlete has completed all the required stats
+    # for an overall meta score
+    assert get_leaderboard("meta") == []
+
+
+def test_get_leaderboard_updates_after_stat_change(db_session):
+    alice = create_account("alice", "secret")
+    bob = create_account("bob", "secret")
+
+    enter_stat(alice, "mile_time", 480)
+    enter_stat(bob, "mile_time", 360)
+
+    # Checks that Bob is initially ranked first
+    assert get_leaderboard("stamina")[0][1] == "bob"
+
+    # Alice enters a faster mile time
+    enter_stat(alice, "mile_time", 240)
+
+    # Checks that the leaderboard updates and Alice is now first
+    assert get_leaderboard("stamina")[0] == (1, "alice", 100)
+
+
+def test_get_leaderboard_updates_after_workout(db_session):
+    alice = make_athlete("alice")
+    make_athlete("bob")
+
+    # Both athletes initially have identical stamina ratings
+    assert [row[0] for row in get_leaderboard("stamina")] == [1, 1]
+
+    # Alice logs an exercise that improves her stamina rating
+    log_exercise(
+        alice, "Interval Runs",
+        {"sets": 8, "distance": 400, "time": 80}
+    )
+
+    # Checks that Alice's improved rating breaks the tie
+    assert [
+        (rank, username)
+        for rank, username, _ in get_leaderboard("stamina")
+    ] == [
+        (1, "alice"),
+        (2, "bob")
+    ]
+
+
+def test_view_leaderboard_menu(db_session, monkeypatch, capsys):
+    user = make_athlete()
+    ratings = get_meta_scores(user)
+
+    # Clears any previous printed output
+    capsys.readouterr()
+
+    # Simulates an invalid option, followed by selecting the speed
+    # leaderboard, meta leaderboard, and returning to the main menu
+    responses = iter(["invalid", "2", "1", "0"])
+
+    prompts = []
+
+
+def test_view_leaderboard_empty(db_session, monkeypatch, capsys):
+    # Selects the overall leaderboard when no athletes have ratings
+    responses = iter(["1", "0"])
+
+    monkeypatch.setattr(
+        "builtins.input", lambda prompt: next(responses)
+    )
+
+    view_leaderboard_menu()
+
+    # Checks that an appropriate message is displayed
+    assert "No athletes have a rating in this category yet." in capsys.readouterr().out
+
+
+def test_main_menu_opens_leaderboard(db_session, monkeypatch, capsys):
+    import app
+
+    user = create_account("alice", "secret")
+    enter_stat(user, "mile_time", 240)
+    # Clears any previous printed output
+    capsys.readouterr()
+
+    # Prevents the main menu from initializing the real database
+    # while the test is running
+    monkeypatch.setattr(app, "init_db", lambda: None)
+    monkeypatch.setattr(app, "seed_exercises", lambda: None)
+
+    # Simulates logging in, opening the leaderboard menu,
+    # selecting stamina, returning to the main menu, and quitting
+    responses = iter(["2", "alice", "secret", "4", "6", "0", "5"])
+
+    monkeypatch.setattr(
+        "builtins.input", lambda prompt: next(responses)
+    )
+
+    app.main()
+
+    # Captures the printed output
+    output = capsys.readouterr().out
+
+    # Checks that the leaderboard is accessible from the main menu
+    assert "4. View leaderboards" in output
+
+    # Checks that the selected leaderboard displays the correct data
+    assert "-- Stamina Leaderboard --" in output
+    assert "1. alice: 100/100" in output
+
+    # Checks that the user can successfully exit the application
+    assert "Goodbye!" in output

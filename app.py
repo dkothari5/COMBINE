@@ -560,9 +560,110 @@ def view_meta_scores_menu(user):
 
 
 # 6. View leaderboards (Dylan)
+
+# Includes every rating category and the overall meta score(Asterik returns all the weights for how the meta score is calculated)
+LEADERBOARD_CATEGORIES = ["meta", *WEIGHTS]
+
+
 def get_leaderboard(category="meta"):
-    """Return public users sorted by their score in this category."""
-    pass
+    """Return a list of (rank, username, rating) tuples."""
+
+    # Rejects categories that do not have a leaderboard
+    if category not in LEADERBOARD_CATEGORIES:
+        raise ValueError("Invalid leaderboard category")
+
+    # Joins the users and scores tables to retrieve
+    # each athlete's username and rating
+    # Only includes athletes who have a score
+    # for the selected category
+    rows = session.execute(
+        select(User.username, Score.rating)
+        .join(Score, User.id == Score.user_id)
+        .where(Score.category == category)
+        .order_by(Score.rating.desc(), User.username.asc())
+    ).all()
+
+    leaderboard = []
+    previous_rating = None
+    rank = 0
+
+    # Goes through each athlete in descending rating order(enumerate adds counter to this iteration)
+    # enumerate starts at 1 instead of 0
+    for position, (username, rating) in enumerate(rows, start=1):
+
+        # Only changes the rank if the rating differs
+        # from the previous athlete's rating
+        if rating != previous_rating:
+            rank = position
+
+        # Adds the athlete's rank, username, and rating
+        # as a tuple to the leaderboard
+        leaderboard.append((rank, username, rating))
+
+        # Stores the rating to check for ties
+        # with the next athlete
+        previous_rating = rating
+
+    return leaderboard
+
+
+def view_leaderboard_menu():
+    """Allows users to choose and view a leaderboard."""
+
+    while True:
+        print("\n-- View Leaderboards --")
+
+        # Displays a numbered option for each leaderboard
+        for number, category in enumerate(
+            LEADERBOARD_CATEGORIES, start=1
+        ):
+            if category == "meta":
+                label = "Overall Meta Score"
+            else:
+                label = category.capitalize()
+
+            print(f"{number}. {label}")
+
+        print("0. Back to main menu")
+
+        # Creates a list of valid menu choices
+        valid_choices = [
+            str(number) for number in
+            range(len(LEADERBOARD_CATEGORIES) + 1)
+        ]
+
+        choice = input("Choose a leaderboard: ").strip()
+
+        # Keeps asking until the user selects a valid option
+        while choice not in valid_choices:
+            choice = input("Invalid option. Try again: ").strip()
+
+        # Returns the user to the main menu
+        if choice == "0":
+            return
+
+        # Subtracts 1 because menu options start at 1
+        # but list indexes start at 0
+        category = LEADERBOARD_CATEGORIES[int(choice) - 1]
+
+        # Retrieves the selected leaderboard
+        leaderboard = get_leaderboard(category)
+
+        if category == "meta":
+            label = "Overall Meta Score"
+        else:
+            label = category.capitalize()
+
+        print(f"\n-- {label} Leaderboard --")
+
+        # Handles the case where no athletes have a rating
+        if not leaderboard:
+            print("No athletes have a rating in this category yet.")
+
+        else:
+            # Displays each athlete's rank, username, and rating
+            for rank, username, rating in leaderboard:
+                print(f"{rank}. {username}: {rating}/100")
 
 
 # 8. Public/private accounts (Fletcher)
@@ -639,12 +740,13 @@ def main():
         print("\n1. View stats")
         print("2. View meta scores")
         print("3. Log exercise")
-        print("4. Quit")
+        print("4. View leaderboards")
+        print("5. Quit")
 
         choice = input("Choose an option: ")
 
-        # Keeps asking until the user enters a valid menu option
-        while choice not in ["1", "2", "3", "4"]:
+        # Keeps asking until the user enters a valid option
+        while choice not in ["1", "2", "3", "4", "5"]:
             choice = input("Invalid option. Try again: ")
 
         # Displays the user's athletic measurements
@@ -658,6 +760,10 @@ def main():
         # Logs a workout and boosts the matching rating
         elif choice == "3":
             log_exercise_menu(user)
+
+        # Displays the leaderboard menu
+        elif choice == "4":
+            view_leaderboard_menu()
 
         # Exits the application
         else:
