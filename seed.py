@@ -7,7 +7,7 @@ Anything that is already in the database is skipped, so it is safe to run more t
 from sqlalchemy import select
 
 from database import init_db, session
-from models import User, Stat, Challenge, Message
+from models import User, Stat
 from app import create_account, enter_stat, log_exercise, seed_exercises
 
 
@@ -116,34 +116,15 @@ USERS = [
     },
 ]
 
-# (challenger, opponent, exercise, winner or None if not finished)
-CHALLENGES = [
-    ("dylan", "fletcher", "40 yard dash", "dylan"),
-    ("fletcher", "dylan", "Bench press", "fletcher"),
-    ("maya", "sam", "Mile time", None),
-    ("jordan", "dylan", "Running vertical jump", None),
-]
-
-# (sender, receiver, text)
-MESSAGES = [
-    ("dylan", "fletcher", "Good lift today, that deadlift was moving."),
-    ("fletcher", "dylan", "Thanks! Rematch on the 40 next week?"),
-    ("dylan", "fletcher", "You're on."),
-    ("maya", "sam", "Want to do intervals together on Saturday?"),
-    ("sam", "maya", "Yes! Track at 9?"),
-    ("jordan", "dylan", "I accepted your jump challenge, get ready."),
-]
-
-
 def seed_users():
     """Create each sample user with their stats and workouts. Returns {username: User}."""
     users = {}
     for data in USERS:
         user = session.scalar(select(User).where(User.username == data["username"]))
-        if user is None:
-            user = create_account(data["username"], data["password"])
-        elif session.scalar(select(Stat).where(Stat.user_id == user.id)) is not None:
-            # Skips users that already have their stats
+        # Creates the account if it doesn't exist yet
+        user = create_account(data["username"], data["password"]) if user is None else user
+        # Skips users that already have their stats
+        if session.scalar(select(Stat).where(Stat.user_id == user.id)) is not None:
             users[user.username] = user
             continue
 
@@ -163,40 +144,11 @@ def seed_users():
     return users
 
 
-def seed_challenges(users):
-    """Add the sample challenges if there are none yet."""
-    if session.scalar(select(Challenge)) is not None:
-        return
-    for challenger, opponent, exercise, winner in CHALLENGES:
-        session.add(Challenge(
-            challenger_id=users[challenger].id,
-            opponent_id=users[opponent].id,
-            exercise=exercise,
-            winner_id=users[winner].id if winner else None,
-        ))
-    session.commit()
-
-
-def seed_messages(users):
-    """Add the sample messages if there are none yet."""
-    if session.scalar(select(Message)) is not None:
-        return
-    for sender, receiver, text in MESSAGES:
-        session.add(Message(
-            sender_id=users[sender].id,
-            receiver_id=users[receiver].id,
-            text=text,
-        ))
-    session.commit()
-
-
 def seed():
     """Add all of the sample data that isn't in the database yet."""
     init_db()
     seed_exercises()
-    users = seed_users()
-    seed_challenges(users)
-    seed_messages(users)
+    seed_users()
 
 
 if __name__ == "__main__":
