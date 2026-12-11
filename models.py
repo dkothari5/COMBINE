@@ -20,7 +20,6 @@ class User(Base):
     password: Mapped[str]
     age: Mapped[int | None]
     sex: Mapped[str | None]
-    is_public: Mapped[bool] = mapped_column(default=True)
 
 
 class Stat(Base):
@@ -72,21 +71,3 @@ class Score(Base):
     category: Mapped[str] = mapped_column(primary_key=True)
     rating: Mapped[int]
 
-
-class Challenge(Base):
-    __tablename__ = "challenges"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    challenger_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    opponent_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    exercise: Mapped[str]
-    winner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-
-
-class Message(Base):
-    __tablename__ = "messages"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    receiver_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    text: Mapped[str]

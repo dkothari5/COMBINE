@@ -1,6 +1,5 @@
 """
 Main menu and feature functions for COMBINE.
-Each function is a skeleton: fill in the TODO.
 """
 
 from datetime import datetime
@@ -8,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import select, func
 
 from database import init_db, session
-from models import User, Stat, Exercise, ExerciseQuantity, Score, Challenge, Message
+from models import User, Stat, Exercise, ExerciseQuantity, Score
 from ratings import (
     speed_rating,
     agility_rating,
@@ -666,56 +665,12 @@ def view_leaderboard_menu():
                 print(f"{rank}. {username}: {rating}/100")
 
 
-# 8. Public/private accounts (Fletcher)
-def set_public(user, is_public):
-    """Turn leaderboard visibility on or off for the user."""
-    pass
-
-
-# 9. Leaderboard filtering (Dylan)
-def filter_leaderboard(category="meta", min_age=None, max_age=None, sex=None):
-    """Same as get_leaderboard but only users matching age/sex."""
-    pass
-
-
-# 10. Challenge system (Fletcher)
-def create_challenge(challenger, opponent, exercise):
-    """Create a Challenge between two users."""
-    pass
-
-
-def finish_challenge(challenge, winner):
-    """Set the winner and swap/adjust ratings."""
-    pass
-
-
-# 11. DM (Dylan)
-def send_message(sender, receiver, text):
-    """Save a Message from sender to receiver."""
-    pass
-
-
-def get_messages(user):
-    """Return all Messages sent to the user."""
-    pass
-
-
-# 12. View archetype (Fletcher)
-def get_archetype(user):
-    """Return a label like "Speedster" based on the user's best category."""
-    pass
-
-
-# 13. Suggestions (Dylan)
-def get_suggestions(user):
-    """Return a list of tips for the user's weakest categories."""
-    pass
-
-
 # Main menu
 def main():
-    init_db()
-    seed_exercises()
+    # Imported here because seed.py imports from app.py
+    from seed import seed
+    # Creates the tables and fills in any missing sample data
+    seed()
     print("Welcome to Combine!")
     # Menu Options
     print("1. Create Account")
@@ -769,8 +724,6 @@ def main():
         else:
             print("Goodbye!")
             break
-
-    # TODO: meta scores, leaderboard rank
 
 
 if __name__ == "__main__":
